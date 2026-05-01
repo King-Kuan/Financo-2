@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "Business": {
+      "title": "Business",
+      "description": "Represents a business entity registered in the system",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "planId": { "type": "string" },
+        "status": { 
+          "type": "string",
+          "enum": ["pending", "active", "suspended", "rejected"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUid", "email", "phone", "planId", "status", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Extended user information stored in Firestore",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { 
+          "type": "string",
+          "enum": ["owner", "worker", "admin"]
+         },
+        "bizId": { "type": "string" },
+        "permissions": { "type": "object" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "isActive", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory item belonging to a business",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sku": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "quantity": { "type": "number" },
+        "bizId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "price", "quantity", "bizId"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Record of a transaction",
+      "type": "object",
+      "properties": {
+        "bizId": { "type": "string" },
+        "cashierId": { "type": "string" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bizId", "total", "items", "createdAt"]
+    },
+    "Plan": {
+      "title": "Subscription Plan",
+      "description": "Available subscription tiers",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "priceRwf": { "type": "number" },
+        "features": { "type": "array" }
+      },
+      "required": ["name", "priceRwf"]
+    }
+  },
+  "firestore": {
+    "/businesses/{bizId}": {
+      "schema": "Business",
+      "description": "Business registration records"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles and permissions"
+    },
+    "/businesses/{bizId}/products/{productId}": {
+      "schema": "Product",
+      "description": "Stock items per business"
+    },
+    "/businesses/{bizId}/sales/{saleId}": {
+      "schema": "Sale",
+      "description": "Sales records per business"
+    },
+    "/plans/{planId}": {
+      "schema": "Plan",
+      "description": "Global plan definitions"
+    }
+  }
+}

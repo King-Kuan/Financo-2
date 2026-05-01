@@ -1,0 +1,103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // HELPER FUNCTIONS
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isOwner(bizId) {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.bizId == bizId &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function isMember(bizId) {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.bizId == bizId;
+    }
+    
+    function isBusinessActive(bizId) {
+      return get(/databases/$(database)/documents/businesses/$(bizId)).data.status == 'active';
+    }
+
+    // SHARED VALIDATION
+    function isValidBusiness(data) {
+      return data.keys().hasAll(['name', 'ownerUid', 'email', 'phone', 'planId', 'status', 'createdAt']) &&
+             data.keys().size() == 7 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             data.ownerUid == request.auth.uid &&
+             data.status in ['pending', 'active', 'suspended', 'rejected'];
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'role', 'isActive', 'createdAt']) &&
+             data.role in ['owner', 'worker', 'admin'];
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'price', 'quantity', 'bizId']) &&
+             data.price is number && data.price >= 0 &&
+             data.quantity is number && data.quantity >= 0;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll(['bizId', 'total', 'items', 'createdAt']) &&
+             data.total is number && data.total >= 0 &&
+             data.items is list && data.items.size() > 0;
+    }
+
+    // COLLECTION RULES
+
+    // Plans
+    match /plans/{planId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Users
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidUser(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && 
+                     incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'isActive']) &&
+                     isValidUser(incoming());
+    }
+
+    // Businesses
+    match /businesses/{bizId} {
+      allow get: if isMember(bizId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidBusiness(incoming()) && incoming().status == 'pending';
+      allow update: if (isAdmin() || (isOwner(bizId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone']))) &&
+                     isValidBusiness(incoming());
+    }
+
+    // Products
+    match /businesses/{bizId}/products/{productId} {
+      allow read: if isMember(bizId) || isAdmin();
+      allow write: if isBusinessActive(bizId) && (isOwner(bizId) || isAdmin()) && isValidProduct(incoming());
+    }
+
+    // Sales
+    match /businesses/{bizId}/sales/{saleId} {
+      allow read: if isMember(bizId) || isAdmin();
+      allow create: if isBusinessActive(bizId) && isMember(bizId) && isValidSale(incoming());
+      allow update, delete: if isAdmin();
+    }
+    
+    // Admin list setup
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == adminId && incoming().email == 'fridomiamovement@gmail.com';
+    }
+  }
+}
